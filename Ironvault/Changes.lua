@@ -14,6 +14,10 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.4.1", date = "2026-12-16", lines = {
+    "The Ironvault app now follows the household server when it moves (to the Raspberry Pi), with nothing to change on your PC.",
+    "First release delivered through the Ironvault app.",
+  }},
   {
     version = "2.4.0",
     date = "2026-12-16",
