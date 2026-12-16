@@ -69,7 +69,7 @@ local addonName, ns = ...
 ns.loaded = {}
 ns.loaded["Core.lua"] = true
 
-ns.VERSION = "2.4.2"
+ns.VERSION = "2.4.3"
 ns.SCHEMA = 1
 
 -- Every file of the addon, in .toc order (Libs excluded). A test keeps this, the .toc and the files' own

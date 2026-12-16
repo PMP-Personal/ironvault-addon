@@ -14,6 +14,10 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.4.3", date = "2026-12-16", lines = {
+    "Settings: long labels no longer run into the next column.",
+    "Settings: What changed now lists recent versions, not only the newest.",
+  }},
   {version = "2.4.2", date = "2026-12-16", lines = {
     "Small fixes to the Ironvault app.",
   }},

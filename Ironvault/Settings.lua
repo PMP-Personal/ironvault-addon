@@ -15,7 +15,7 @@ Settings API (Settings.RegisterCanvasLayoutCategory + Settings.RegisterAddOnCate
 addons do, and built from UI.lua's plain widgets. It changes nothing in the game.
 UI.lua loads after this file, so the panel is built the first time it is shown.
 2.4.0: the panel also shows "Restart WoW to finish the Ironvault update" while files of an update haven't
-loaded (ns.missing, Core.lua), and what changed in the newest version (ns.CHANGES, Changes.lua). Both are
+loaded (ns.missing, Core.lua), and what changed in recent versions (ns.CHANGES, Changes.lua). Both are
 plain font strings, so they show even when UI.lua itself didn't load; the rest of the panel needs UI.lua.
 ]]
 
@@ -119,6 +119,8 @@ local COMMODITY_QTY = {
   { value = "stack", text = "One full stack" },
 }
 
+local LABEL_W = 290     -- widest checkbox label that stays inside its column (columns are 324 apart)
+
 -- A column of controls laid out top to bottom.
 local function Column(p, x, y)
   local UI = ns.UI
@@ -145,7 +147,17 @@ local function Column(p, x, y)
       function(v) ns.SetSetting(key, v) end)
     cb:SetPoint("TOPLEFT", p, "TOPLEFT", self.x, self.y)
     refreshers[#refreshers + 1] = function() cb:Refresh() end
-    self.y = self.y - 26
+    local fs, extra = cb.label, 0
+    if fs and (fs:GetStringWidth() or 0) > LABEL_W then
+      -- Too long for the column: wrap it below the box's top edge, not into the next column.
+      fs:ClearAllPoints()
+      fs:SetPoint("TOPLEFT", cb, "TOPRIGHT", 2, -5)
+      fs:SetWidth(LABEL_W)
+      fs:SetWordWrap(true)
+      cb:SetHitRectInsets(0, -(LABEL_W + 6), 0, 0)
+      extra = math.max(0, (fs:GetStringHeight() or 14) - 14)
+    end
+    self.y = self.y - 26 - extra
   end
 
   function col:Choice(key, label, options)
@@ -214,20 +226,35 @@ local function RestartNotice(p)
   n:SetText("The game loads new files only when it starts.")
 end
 
--- The newest entry of ns.CHANGES (Changes.lua), from (x, y) down.
-local function WhatChanged(p, x, y)
-  local latest = type(ns.CHANGES) == "table" and ns.CHANGES[1] or nil
-  if type(latest) ~= "table" or type(latest.lines) ~= "table" then return end
+-- ns.CHANGES (Changes.lua), newest first, from (x, y) down: as many versions as fit above bottom (a
+-- negative offset from the panel's top). A version that doesn't fit whole is left out.
+local function WhatChanged(p, x, y, bottom)
+  if type(ns.CHANGES) ~= "table" or type(ns.CHANGES[1]) ~= "table" then return end
   local h = Plain(p, "GameFontHighlight", GOLD)
   h:SetPoint("TOPLEFT", p, "TOPLEFT", x, y)
-  h:SetText("What changed in " .. tostring(latest.version or "this version"))
+  h:SetText("What changed")
   y = y - 22
-  for _, line in ipairs(latest.lines) do
-    local t = Plain(p, "GameFontHighlightSmall")
-    t:SetPoint("TOPLEFT", p, "TOPLEFT", x + 4, y)
-    t:SetWidth(280)
-    t:SetText("- " .. tostring(line))
-    y = y - (t:GetStringHeight() or 12) - 6
+  for i, entry in ipairs(ns.CHANGES) do
+    if type(entry) ~= "table" or type(entry.lines) ~= "table" then break end
+    local made = {}
+    local v = Plain(p, "GameFontNormalSmall", GOLD)
+    v:SetPoint("TOPLEFT", p, "TOPLEFT", x + 4, y)
+    v:SetText(tostring(entry.version or "?") .. (entry.date and ("  (" .. tostring(entry.date) .. ")") or ""))
+    made[#made + 1] = v
+    y = y - 16
+    for _, line in ipairs(entry.lines) do
+      local t = Plain(p, "GameFontHighlightSmall")
+      t:SetPoint("TOPLEFT", p, "TOPLEFT", x + 4, y)
+      t:SetWidth(280)
+      t:SetText("- " .. tostring(line))
+      made[#made + 1] = t
+      y = y - (t:GetStringHeight() or 12) - 4
+    end
+    if i > 1 and bottom and y < bottom then        -- the newest always shows; older ones only whole
+      for _, f in ipairs(made) do f:Hide() end
+      return
+    end
+    y = y - 6
   end
 end
 
@@ -241,7 +268,7 @@ local function Build(p)
   sub:SetText("Version " .. tostring(ns.VERSION) .. ". These settings are shared by all your characters.")
   RestartNotice(p)
   if not UI then                      -- UI.lua didn't load: only the notice and what changed
-    WhatChanged(p, 16, -64)
+    WhatChanged(p, 16, -64, nil)
     return
   end
 
@@ -250,10 +277,10 @@ local function Build(p)
   left:Check("tooltip_prices", "Auction prices on item tooltips")
   left:Check("tooltip_best", "Best way to sell (auction, disenchant or vendor)")
   left:Check("tooltip_disenchant", "Disenchant value (assumed table)")
-  left:Check("tooltip_hide_sell", "Hide the game's Sell Price line (Ironvault shows Vendor)")
+  left:Check("tooltip_hide_sell", "Show Vendor instead of the game's Sell Price")
   left:Check("crafting_text", "Craft cost and profit (professions)")
   left:Check("tooltip_uses", "Item uses and Keep verdict (quests, professions)")
-  left:Check("uses_other_account", "Item uses: also show the other account's characters")
+  left:Check("uses_other_account", "Item uses: other account's characters too")
   left:Note("Auction prices are Blizzard API auction data, plus your own full scans.")
   left.y = left.y - 10
   left:Header("General")
@@ -300,7 +327,8 @@ local function Build(p)
   right:Note("Lists your green, blue and purple gear. Each click on its Disenchant button casts one "
     .. "Disenchant on the item you chose.")
   right.y = right.y - 10
-  WhatChanged(p, right.x, right.y)
+  local height = p:GetHeight() or 0
+  WhatChanged(p, right.x, right.y, height > 100 and -(height - 12) or -600)
 end
 
 local function Register()
