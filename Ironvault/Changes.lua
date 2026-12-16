@@ -5,7 +5,7 @@ What changed in each release, newest first, in plain words for the player. The s
 newest entry. Shipped with each release (a release command regenerates it); it is not a generated data
 file, and it holds no game or market data.
 
-Each entry: { version = "2.4.0", date = "2026-12-16", lines = { "...", ... } }.
+Each entry holds a version, a date and a list of lines.
 
 SAFETY: data only, within the rules in Core.lua.
 ]]
@@ -14,6 +14,9 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.4.2", date = "2026-12-16", lines = {
+    "Small fixes to the Ironvault app.",
+  }},
   {version = "2.4.1", date = "2026-12-16", lines = {
     "The Ironvault app now follows the household server when it moves (to the Raspberry Pi), with nothing to change on your PC.",
     "First release delivered through the Ironvault app.",
