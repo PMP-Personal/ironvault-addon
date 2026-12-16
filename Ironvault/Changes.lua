@@ -14,6 +14,11 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.5.0", date = "2026-12-16", lines = {
+    "When you open a merchant, Ironvault sells your grey items and repairs your gear with your own gold, then says what it did in chat. Items you marked Keep are never sold. Switch either off in the settings under Merchants.",
+    "Quest items: the tooltip now says whether the QuestieDB addon is missing or too old, instead of only that the quest isn't known.",
+    "This update adds a file: restart WoW (a /reload isn't enough).",
+  }},
   {version = "2.4.3", date = "2026-12-16", lines = {
     "Settings: long labels no longer run into the next column.",
     "Settings: What changed now lists recent versions, not only the newest.",

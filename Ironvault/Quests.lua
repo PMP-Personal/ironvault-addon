@@ -52,19 +52,25 @@ local type, pairs, ipairs, tonumber, pcall = type, pairs, ipairs, tonumber, pcal
 
 local lib            -- the library, false when missing or refused, nil until asked
 local failed = false -- a call failed: QuestieDB is not used again this session
+local why            -- why lib is false: "missing" (no QuestieDB addon) | "old" (it refused the contract) | "error"
 
 local function DB()
   if lib ~= nil then return lib or nil end
   if not ns.char then return nil end          -- asked only after login, when every addon has loaded
   lib = false
   local get = GetLibQuestieDB
-  if type(get) == "function" then
+  if type(get) ~= "function" then
+    why = "missing"            -- Questie alone doesn't provide it: QuestieDB is its own addon folder
+  else
     -- No warning handler is passed: QuestieDB tells the player itself when one side is out of date.
     local ok, got = pcall(get, QUESTIEDB_CONTRACT, addonName)
     if ok and type(got) == "table" and type(got.Quest) == "table" and type(got.Item) == "table" then
       lib = got
     elseif not ok then
+      why = "error"
       ns.LogError("QuestieDB", got)
+    else
+      why = "old"              -- nil, message: this QuestieDB release doesn't offer contract 6
     end
   end
   return lib or nil
@@ -87,6 +93,14 @@ end
 
 function Q.HasDB()
   return DB() ~= nil and not failed
+end
+
+-- Why quests can't be looked up, in words for a tooltip, or nil when QuestieDB answers.
+function Q.DBProblem()
+  if Q.HasDB() then return nil end
+  if failed or why == "error" then return "QuestieDB gave an error, so its quest isn't known until you /reload" end
+  if why == "old" then return "QuestieDB is too old for Ironvault: update the QuestieDB addon to see its quest" end
+  return "install the QuestieDB addon (Questie's database, its own download) to see its quest"
 end
 
 local function Contains(list, id)

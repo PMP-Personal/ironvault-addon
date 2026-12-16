@@ -610,7 +610,8 @@ local function Compute(id, link)
     if f.class == TRADE_GOODS and not craftJudged and not use then
       unknown = "Crafting uses unknown: no Uses.lua from the desktop, or it is too old"
     elseif f.class == QUEST_ITEM and not questJudged then
-      unknown = "Quest item: QuestieDB isn't installed, so its quest isn't known"
+      local problem = ns.Quests and ns.Quests.DBProblem and ns.Quests.DBProblem()
+      unknown = "Quest item: " .. (problem or "its quest isn't known")
     end
     if unknown then keep = nil end
   end

@@ -49,6 +49,8 @@ local DEFAULTS = {
   make_room = true,               -- 2.2.0: Make room window, also shown at a merchant when bags are nearly full
   loot_room = true,               -- 2.2.0: Loot room card when a looted item won't fit
   uses_other_account = false,     -- 2.4.0: item uses on tooltips also name the other account's characters
+  auto_sell_junk = true,          -- 2.5.0: sell grey items when a merchant opens (AutoMerchant.lua)
+  auto_repair = true,             -- 2.5.0: repair with your own gold when a merchant opens (AutoMerchant.lua)
 }
 ns.SETTING_DEFAULTS = DEFAULTS
 
@@ -326,6 +328,10 @@ local function Build(p)
   ns.OnSettingChanged("de_window", function(v) open:SetEnabled(v and true or false) end)
   right:Note("Lists your green, blue and purple gear. Each click on its Disenchant button casts one "
     .. "Disenchant on the item you chose.")
+  right.y = right.y - 10
+  right:Header("Merchants")
+  right:Check("auto_sell_junk", "Sell grey items when a merchant opens")
+  right:Check("auto_repair", "Repair with your gold when a merchant opens")
   right.y = right.y - 10
   local height = p:GetHeight() or 0
   WhatChanged(p, right.x, right.y, height > 100 and -(height - 12) or -600)

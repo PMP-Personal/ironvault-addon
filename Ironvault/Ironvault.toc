@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Ironvault
 ## Notes: Records your own money, items, professions, trades and dungeon runs for the Ironvault desktop tool, shows Ironvault's prices on tooltips and in the profession window, and adds Ironvault Sell and Shop tabs to the auction house. Its Disenchant window (/ironvault de) disenchants the item you choose. It acts only when you click, one action per click.
-## Version: 2.4.3
+## Version: 2.5.0
 ## SavedVariables: IronvaultDB
 ## OptionalDeps: QuestieDB
 
@@ -25,7 +25,8 @@ Uses.lua
 Quests.lua
 Verdict.lua
 BagMarks.lua
-Rooms.lua
+Rooms.lua
+AutoMerchant.lua
 Crafting.lua
 Actions.lua
 Tabs.lua
