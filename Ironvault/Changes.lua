@@ -1,0 +1,29 @@
+--[[
+Ironvault - Changes.lua (2.4.0)
+
+What changed in each release, newest first, in plain words for the player. The settings panel shows the
+newest entry. Shipped with each release (a release command regenerates it); it is not a generated data
+file, and it holds no game or market data.
+
+Each entry: { version = "2.4.0", date = "2026-12-16", lines = { "...", ... } }.
+
+SAFETY: data only, within the rules in Core.lua.
+]]
+
+local _, ns = ...
+ns.loaded["Changes.lua"] = true
+
+ns.CHANGES = {
+  {
+    version = "2.4.0",
+    date = "2026-12-16",
+    lines = {
+      "Item uses on tooltips can also list the other account's characters. It is off at first: switch it on "
+        .. "under Tooltips. Keep and Toss marks and Make room still count only your own characters.",
+      "After an update that adds new files, Ironvault says \"Restart WoW to finish the Ironvault update\" in "
+        .. "chat and here. Until you restart, only the new parts are switched off.",
+      "Updates to Ironvault and its prices now arrive through the Ironvault app.",
+      "The settings now show what changed in the latest version (this list).",
+    },
+  },
+}
