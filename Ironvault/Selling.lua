@@ -357,7 +357,8 @@ end
 
 -- The big button says "Search" while the selected item hasn't been searched, "Post" once it has: one click
 -- on it is still one action (a search, or a post), never both.
-local SEARCH_GUARD = 1.0     -- seconds: a Post click this soon after a Search click is ignored (double-clicks)
+local SEARCH_GUARD = 0.5     -- seconds: a Post click this soon after a Search click is ignored (double-clicks;
+                             -- 0.5 s is Windows' double-click time; lowered from 1 s on 17 Dec 2026)
 
 local function NeedsSearch()
   return S.sel ~= nil and S.searchedKey ~= S.sel.key

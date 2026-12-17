@@ -14,6 +14,12 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.5.1", date = "2026-12-17", lines = {
+    "Auction house Sell and Shop: prices are per item again. An auction of 23 at 20s each showed as 86c each, so Sell suggested undercutting to 86c, and Buy on a multi-item auction offered one item's price.",
+    "Sell: Post works half a second after Search (was one second).",
+    "Ironvault on your PC: the Wealth over time graph is full width, with filters for characters and accounts, date ranges, drag to zoom, daily or weekly points, change and per-hour views. Click a point to see what changed. The net worth boxes show each account.",
+    "Ironvault on your PC loads much faster.",
+  }},
   {version = "2.5.0", date = "2026-12-16", lines = {
     "When you open a merchant, Ironvault sells your grey items and repairs your gear with your own gold, then says what it did in chat. Items you marked Keep are never sold. Switch either off in the settings under Merchants.",
     "Quest items: the tooltip now says whether the QuestieDB addon is missing or too old, instead of only that the quest isn't known.",

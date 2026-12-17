@@ -407,16 +407,18 @@ local function ItemRows(itemKey)
     if type(r) == "table" then
       local qty = r.quantity or 1
       if qty < 1 then qty = 1 end
-      local buyout = r.buyoutAmount
-      local bid = r.bidAmount or r.minBid
+      -- buyoutAmount is the price of ONE item, not of the whole auction (17 Dec 2026: 23 x 20s in
+      -- Blizzard's browse showed here as 86c = 20s / 23; owned auctions read the same way, see Tabs.lua).
+      -- The whole auction costs unit x quantity, and that is what BuyItem sends to PlaceBid.
+      -- bidAmount / minBid are assumed per item too, like Tabs.lua does (bids are display only here).
+      local unitBuyout = ns.num(r.buyoutAmount)
+      if unitBuyout and unitBuyout <= 0 then unitBuyout = nil end
+      local unitBid = ns.num(r.bidAmount) or ns.num(r.minBid)
       local owned = r.containsOwnerItem and true or false
       local link = ns.str(r.itemLink)
-      local unit
-      if buyout then
-        unit = floor(buyout / qty)
-      else
-        unit = floor((bid or 0) / qty)
-      end
+      local unit = unitBuyout or unitBid or 0
+      local buyout = unitBuyout and unitBuyout * qty or nil
+      local bid = unitBid and unitBid * qty or nil
       rows[#rows + 1] = {
         auctionID = r.auctionID,
         ownedAuctionID = owned and r.auctionID or nil,
