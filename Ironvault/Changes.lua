@@ -14,6 +14,10 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.5.2", date = "2026-12-20", lines = {
+    "Ironvault now notes your XP when you log in, /reload or log out, as well as when you enter or leave a dungeon.",
+    "Ironvault on your PC: the Wealth over time graph has a Level view, with each character's level over time (including how far through a level they were), levels gained, levels per hour played, and quest XP per day.",
+  }},
   {version = "2.5.1", date = "2026-12-17", lines = {
     "Auction house Sell and Shop: prices are per item again. An auction of 23 at 20s each showed as 86c each, so Sell suggested undercutting to 86c, and Buy on a multi-item auction offered one item's price.",
     "Sell: Post works half a second after Search (was one second).",

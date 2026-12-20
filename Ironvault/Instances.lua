@@ -37,7 +37,6 @@ local STALE = 2 * 3600       -- a stored instance last seen longer ago than this
 local firstPEW = true        -- the first PLAYER_ENTERING_WORLD of this load (login or /reload)
 local encounterSeen = false  -- ENCOUNTER_START or ENCOUNTER_END fired this session
 local encounter              -- { id =, t = } of the encounter in progress
-local xp, xpMax              -- last plain read of UnitXP / UnitXPMax (they can read 0 at logout)
 
 ---------------------------------------------------------------------------------------------------
 -- Getters
@@ -48,11 +47,6 @@ local function Get(fn, ...)
   local ok, v = pcall(fn, ...)
   if ok then return ns.plain(v) end
   return nil
-end
-
-local function ReadXP()
-  local v, m = ns.num(Get(UnitXP, "player")), ns.num(Get(UnitXPMax, "player"))
-  if v and m and m > 0 then xp, xpMax = v, m end
 end
 
 local function IsDead()
@@ -90,12 +84,13 @@ local function SameRun(rec, here)
   return rec.name ~= nil and rec.name == here.name
 end
 
--- Level, XP and money, shared by inst_enter and inst_leave. At logout nothing is re-read.
+-- Level, XP and money, shared by inst_enter and inst_leave. At logout nothing is re-read. XP only when the
+-- last read was at the character's level (Core.lua ns.AddXP).
 local function Snapshot(ev, reread)
   local c = ns.char
-  if reread then ReadXP() end
+  if reread then ns.ReadXP() end
   ev.level = c.level
-  ev.xp, ev.xp_max = xp, xpMax
+  ns.AddXP(ev, c.level)
   ev.money = ns.lastMoney or c.money
   return ev
 end
@@ -123,7 +118,7 @@ end
 local function Enter(here, reload)
   local c = ns.char
   local now = ns.now()
-  ReadXP()
+  ns.ReadXP()
   local group = ns.num(Get(GetNumGroupMembers)) or 0
   ns.Add("inst_enter", Snapshot({
     name = here.name, inst = here.inst, itype = here.itype, diff = here.diff, diff_name = here.diff_name,
@@ -178,7 +173,7 @@ end
 local loginPending, reloadPending = false, nil
 
 ns.On("PLAYER_ENTERING_WORLD", function(_, isInitialLogin, isReloadingUi)
-  ReadXP()
+  ns.ReadXP()
   if firstPEW or isInitialLogin or isReloadingUi then
     loginPending, reloadPending = true, isReloadingUi and true or nil
   end
@@ -203,7 +198,7 @@ end
 ns.On("PLAYER_UNGHOST", Revived)
 ns.On("PLAYER_ALIVE", Revived)
 
-ns.On("PLAYER_XP_UPDATE", function() ReadXP() end)
+ns.On("PLAYER_XP_UPDATE", function() ns.ReadXP() end)     -- Core.lua: login and logout use it too
 
 -- Logout (and /reload): the inst_leave is written before Core.lua's `logout` event, so the chained
 -- ns.OnLogout of State.lua runs first and this second.

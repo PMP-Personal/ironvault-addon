@@ -74,7 +74,7 @@ local addonName, ns = ...
 ns.loaded = {}
 ns.loaded["Core.lua"] = true
 
-ns.VERSION = "2.5.1"
+ns.VERSION = "2.5.2"
 ns.SCHEMA = 1
 
 -- Every file of the addon, in .toc order (Libs excluded). A test keeps this, the .toc and the files' own
@@ -382,6 +382,30 @@ function ns.UpdateChar()
   if UnitLevel then c.level = ns.num(UnitLevel("player")) or c.level end
 end
 
+-- The XP bar: the last good read of UnitXP / UnitXPMax, with the level it was read at (plain getters only).
+-- They can read 0 at logout, and around PLAYER_LEVEL_UP the bar and the level can belong to different
+-- levels, so an event takes the last good read, and only while the character is still at that level.
+-- Read at login and on every PLAYER_XP_UPDATE (registered in Instances.lua).
+function ns.ReadXP()
+  local function get(fn)
+    if type(fn) ~= "function" then return nil end
+    local ok, v = pcall(fn, "player")
+    if ok then return ns.num(v) end
+    return nil
+  end
+  local v, m, lv = get(UnitXP), get(UnitXPMax), get(UnitLevel)
+  if v and m and lv and m > 0 and lv > 0 and v >= 0 and v <= m then
+    ns.xp = { xp = v, max = m, level = lv }
+  end
+end
+
+-- Adds xp and xp_max to the event fields `ev` when the last read was at `level`; returns ev.
+function ns.AddXP(ev, level)
+  local r = ns.xp
+  if r and level and r.level == level then ev.xp, ev.xp_max = r.xp, r.max end
+  return ev
+end
+
 ---------------------------------------------------------------------------------------------------
 -- Writing events
 ---------------------------------------------------------------------------------------------------
@@ -640,18 +664,20 @@ ns.On("PLAYER_ENTERING_WORLD", function(_, isInitialLogin, isReloadingUi)
   c.money_t = ns.now()
   if isInitialLogin or isReloadingUi or first then
     local map = ns.Position()
-    ns.Add("login", {
+    ns.ReadXP()
+    ns.Add("login", ns.AddXP({
       reload = isReloadingUi and true or false,
       money = ns.lastMoney,
       level = c.level,
       map = map,
-    })
+    }, c.level))
   end
   if ns.OnEnterWorld then ns.Safe("OnEnterWorld", ns.OnEnterWorld) end
 end)
 
 -- PLAYER_LEVEL_UP's first argument is the new level (UnitLevel can still read the old one here).
--- The `level` event (2.2.1) gives the wealth chart an exact time for each level reached.
+-- The `level` event (2.2.1) gives the wealth chart an exact time for each level reached. No XP: the bar
+-- may still be the old level's here.
 ns.On("PLAYER_LEVEL_UP", function(_, level)
   ns.UpdateChar()
   local c = ns.char
@@ -663,9 +689,12 @@ end)
 ns.On("PLAYER_LOGOUT", function()
   if ns.OnLogout then ns.Safe("OnLogout", ns.OnLogout) end
   -- The last money PLAYER_MONEY reported: GetMoney() itself can read 0 at logout.
+  -- Level and XP: the last good reads (nothing is re-read at logout).
   local c = ns.char
-  ns.Add("logout", {
+  local level = c and c.level
+  ns.Add("logout", ns.AddXP({
     money = ns.lastMoney or (c and c.money),
     played = ns.now() - (ns.sessionStart or ns.now()),
-  })
+    level = level,
+  }, level))
 end)
