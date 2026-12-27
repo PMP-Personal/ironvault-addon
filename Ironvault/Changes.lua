@@ -14,6 +14,10 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.7.0", date = "2026-12-27", lines = {
+    "The addon now saves which of your items are for quests, worth keeping or junk, so Ironvault on the PC never suggests selling something a quest still needs.",
+    "Nothing looks different in the game with this update.",
+  }},
   {version = "2.6.1", date = "2026-12-27", lines = {
     "Ironvault on your PC: click the icon by the clock once to open Ironvault. No need to right-click any more.",
     "Ironvault on your PC: a new icon, a vault door.",

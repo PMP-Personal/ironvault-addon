@@ -660,6 +660,32 @@ function ns.Verdict(itemID, link)
   return got
 end
 
+-- The verdicts on what this character holds, saved with its bags (chars[c].verdicts) so the desktop never
+-- advises selling what a quest still wants. Read from the last bag, bank and mail snapshots; display data only.
+local function SaveVerdicts()
+  local c = ns.char
+  if not c then return end
+  local items, any = {}, false
+  for _, box in ipairs({ c.bags or {}, c.bank or {}, c.mail or {} }) do
+    for _, e in ipairs(box.items or {}) do
+      if e.id and not items[e.id] then
+        local v = ns.Verdict(e.id, e.link)
+        if v then
+          local kind
+          for _, r in ipairs(v.reasons or {}) do
+            if r.keep and r.kind ~= "mark" and not r.other then kind = r.kind break end
+          end
+          items[e.id] = { keep = v.keep, kind = kind, why = ns.VerdictKeepLabel(v), mark = v.mark, junk = v.junk }
+          any = true
+        end
+      end
+    end
+  end
+  if any then c.verdicts = { t = ns.now(), items = items } end
+end
+-- After the bag snapshot (0.5 s) and the burst of events that dropped the cache.
+ns.OnVerdictsChanged(function() ns.Debounce("save verdicts", 5, SaveVerdicts) end)
+
 -- What "Keep: ..." names for a verdict, or nil when the verdict isn't "keep".
 function ns.VerdictKeepLabel(v)
   if type(v) ~= "table" then return nil end
