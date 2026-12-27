@@ -14,6 +14,17 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.6.1", date = "2026-12-27", lines = {
+    "Ironvault on your PC: click the icon by the clock once to open Ironvault. No need to right-click any more.",
+    "Ironvault on your PC: a new icon, a vault door.",
+    "Nothing changes in the game with this update.",
+  }},
+  {version = "2.6.0", date = "2026-12-22", lines = {
+    "Mail: the To: box suggests only your own characters (both accounts) and people you have mailed. You can still type any name.",
+    "When you learn a higher rank of a spell, it replaces your previous highest rank on your action bars, out of combat. Lower ranks you keep on purpose and macros stay.",
+    "Both have a switch in the settings under Mail and spells. The settings page now scrolls.",
+    "This update adds files: restart WoW (a /reload isn't enough).",
+  }},
   {version = "2.5.2", date = "2026-12-20", lines = {
     "Ironvault now notes your XP when you log in, /reload or log out, as well as when you enter or leave a dungeon.",
     "Ironvault on your PC: the Wealth over time graph has a Level view, with each character's level over time (including how far through a level they were), levels gained, levels per hour played, and quest XP per day.",

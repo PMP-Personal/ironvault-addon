@@ -5,8 +5,8 @@ When a merchant opens: sells the grey (Poor quality) items in your bags and repa
 gold, then says what it did in one chat line. Two settings, both on at first: auto_sell_junk, auto_repair
 (Settings.lua, under Merchants).
 
-SAFETY (Blizzard's terms come first; Core.lua's rules). The one place the addon acts without a click on one
-of its own buttons. Exception decided on 16 Dec 2026 (recorded in the project rules):
+SAFETY (Blizzard's terms come first; Core.lua's rules). With RankBars.lua, the only place the addon acts
+without a click on one of its own buttons. Exception decided on 16 Dec 2026 (recorded in the project rules):
   * It runs only on MERCHANT_SHOW, which the player's own click on a merchant raises. It does what
     EllesmereUI's and many other addons' automatic junk selling and repair do.
   * Sells only Poor quality (grey) items a merchant buys (not hasNoValue), never one the player marked

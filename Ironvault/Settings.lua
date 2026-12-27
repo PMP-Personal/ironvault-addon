@@ -51,6 +51,8 @@ local DEFAULTS = {
   uses_other_account = false,     -- 2.4.0: item uses on tooltips also name the other account's characters
   auto_sell_junk = true,          -- 2.5.0: sell grey items when a merchant opens (AutoMerchant.lua)
   auto_repair = true,             -- 2.5.0: repair with your own gold when a merchant opens (AutoMerchant.lua)
+  mail_names = true,              -- the mail To: box suggests only known names (MailNames.lua)
+  rank_bars = true,               -- a newly learned spell rank replaces the old one on the bars (RankBars.lua)
 }
 ns.SETTING_DEFAULTS = DEFAULTS
 
@@ -229,14 +231,15 @@ local function RestartNotice(p)
 end
 
 -- ns.CHANGES (Changes.lua), newest first, from (x, y) down: as many versions as fit above bottom (a
--- negative offset from the panel's top). A version that doesn't fit whole is left out.
+-- negative offset from the panel's top). A version that doesn't fit whole is left out. Returns where it ended.
 local function WhatChanged(p, x, y, bottom)
-  if type(ns.CHANGES) ~= "table" or type(ns.CHANGES[1]) ~= "table" then return end
+  if type(ns.CHANGES) ~= "table" or type(ns.CHANGES[1]) ~= "table" then return y end
   local h = Plain(p, "GameFontHighlight", GOLD)
   h:SetPoint("TOPLEFT", p, "TOPLEFT", x, y)
   h:SetText("What changed")
   y = y - 22
   for i, entry in ipairs(ns.CHANGES) do
+    local top = y
     if type(entry) ~= "table" or type(entry.lines) ~= "table" then break end
     local made = {}
     local v = Plain(p, "GameFontNormalSmall", GOLD)
@@ -254,12 +257,14 @@ local function WhatChanged(p, x, y, bottom)
     end
     if i > 1 and bottom and y < bottom then        -- the newest always shows; older ones only whole
       for _, f in ipairs(made) do f:Hide() end
-      return
+      return top
     end
     y = y - 6
   end
+  return y
 end
 
+-- Fills the panel. Returns the lowest point used (a negative offset), or nil.
 local function Build(p)
   local UI = ns.UI
   local title = Plain(p, "GameFontNormalLarge")
@@ -333,8 +338,14 @@ local function Build(p)
   right:Check("auto_sell_junk", "Sell grey items when a merchant opens")
   right:Check("auto_repair", "Repair with your gold when a merchant opens")
   right.y = right.y - 10
-  local height = p:GetHeight() or 0
-  WhatChanged(p, right.x, right.y, height > 100 and -(height - 12) or -600)
+  right:Header("Mail and spells")
+  right:Check("mail_names", "Mail: suggest only names you know")
+  right:Check("rank_bars", "Put new spell ranks on your action bars")
+  right:Note("Names you know: both accounts' characters and anyone you have mailed. Turning this off takes "
+    .. "effect after /reload. A new rank replaces only your previous highest one.")
+  right.y = right.y - 10
+  local bottom = WhatChanged(p, right.x, right.y, math.min(left.y, -600)) or right.y
+  return math.min(left.y, bottom)
 end
 
 local function Register()
@@ -346,7 +357,17 @@ local function Register()
   panel:SetScript("OnShow", function(self)
     if not built then
       built = true
-      ns.Safe("settings:build", Build, self)
+      ns.Safe("settings:build", function()
+        -- More settings than fit: the page scrolls.
+        local scroll = CreateFrame("ScrollFrame", nil, self, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -4)
+        scroll:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -26, 4)
+        local page = CreateFrame("Frame", nil, scroll)
+        page:SetSize(660, 600)
+        scroll:SetScrollChild(page)
+        local bottom = Build(page)
+        if bottom then page:SetHeight(16 - bottom) end
+      end)
     end
     for i = 1, #refreshers do ns.Safe("settings:refresh", refreshers[i]) end
   end)

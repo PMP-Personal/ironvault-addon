@@ -12,7 +12,7 @@ SAFETY RULES (Blizzard's terms come first - these are hard rules for every file 
   * One press, one action (decided 14 Dec 2026). The addon may search, post, buy and
     cancel on the auction house, but only when the player clicks or presses a key, and one press
     does one action. Nothing is queued, repeated, timed or done in the background. Outside the
-    auction house it never acts (except Bag room and Merchants, below): it never sells, mails, loots, crafts, casts, targets, moves or uses
+    auction house it never acts (except Bag room, Merchants and Spell ranks, below): it never sells, mails, loots, crafts, casts, targets, moves or uses
     an item. The one exception (2.1.0, docs/auction-ui-contracts.md section 10.4): the Disenchant
     window's button is a SecureActionButtonTemplate button, so Blizzard's own secure code casts one
     Disenchant on the chosen item per click. Ironvault's code itself never calls a cast function.
@@ -31,17 +31,21 @@ SAFETY RULES (Blizzard's terms come first - these are hard rules for every file 
     nothing is called back from a hook.
   * Blizzard's frames are not changed. The auction house tabs are attached with LibAHTab (embedded
     unchanged, MIT): its own tab buttons and a post-hook on AuctionHouseFrame:SetDisplayMode that hides
-    our tab frames; Blizzard's tab list is never extended. Ironvault's own code never calls
+    our tab frames; Blizzard's tab list is never extended. MailNames.lua clears one field of the mail
+    page's To: box, so the game's own name suggestions stay off there (see that file). Ironvault's own code never calls
     PanelTemplates_*, UIDropDownMenu* or StaticPopupDialogs (they spread taint). No SetScript/HookScript
     on Blizzard frames, no writes to Blizzard globals.
   * Merchants (2.5.0, decided 16 Dec 2026): AutoMerchant.lua alone acts without a
     click on the addon's own buttons. When the player opens a merchant it sells grey items and repairs
     with the player's own gold, in one pass, as EllesmereUI and similar addons do. Settings can turn
     each off.
+  * Spell ranks (decided 22 Dec 2026): RankBars.lua alone changes action bars, without a click. After the
+    player learns a higher rank of a spell, it puts that rank where the previous highest one was, out of
+    combat. A setting turns it off.
   * No chat output, no addon messages, no network of any kind. The exceptions, both through ns.ChatLine
     and only in the player's own chat window, never sent anywhere: one line at login when files of a new
     release didn't load (2.4.0, see "Files" below), and one line saying what AutoMerchant.lua sold and
-    repaired (2.5.0). No minimap button. One slash
+    repaired (2.5.0), and one line per spell RankBars.lua updated. No minimap button. One slash
     command, /ironvault (or /iv), only opens windows (DisenchantPanel.lua: `de`, `room`). Windows: the two
     auction house tabs, the Disenchant window, Make room, the Loot room card and the settings panel under Options > AddOns > Ironvault, built
     from the addon's own frames (UI.lua).
@@ -74,7 +78,7 @@ local addonName, ns = ...
 ns.loaded = {}
 ns.loaded["Core.lua"] = true
 
-ns.VERSION = "2.5.2"
+ns.VERSION = "2.6.1"
 ns.SCHEMA = 1
 
 -- Every file of the addon, in .toc order (Libs excluded). A test keeps this, the .toc and the files' own
@@ -82,8 +86,8 @@ ns.SCHEMA = 1
 ns.FILES = {
   "Core.lua", "Changes.lua", "State.lua", "Events.lua", "Gather.lua", "Instances.lua", "Prices.lua",
   "History.lua", "Lists.lua", "Settings.lua", "UI.lua", "Tooltip.lua", "Disenchant.lua", "DisenchantPanel.lua",
-  "Uses.lua", "Quests.lua", "Verdict.lua", "BagMarks.lua", "Rooms.lua", "AutoMerchant.lua", "Crafting.lua",
-  "Actions.lua",
+  "Uses.lua", "Quests.lua", "Verdict.lua", "BagMarks.lua", "Rooms.lua", "AutoMerchant.lua",
+  "MailNames.lua", "RankBars.lua", "Crafting.lua", "Actions.lua",
   "Tabs.lua", "BagPanel.lua", "HistoryPanel.lua", "Selling.lua", "FullScan.lua", "Shopping.lua",
 }
 -- Written by the Ironvault app or desktop tool, not shipped with a release.
@@ -607,8 +611,9 @@ local function CheckFiles()
   ns.missing = missing
 end
 
--- The addon's only chat output, in the player's own chat window (never sent anywhere). Two callers:
--- the restart notice below (2.4.0) and AutoMerchant.lua's one line per merchant visit (2.5.0).
+-- The addon's only chat output, in the player's own chat window (never sent anywhere). Three callers:
+-- the restart notice below (2.4.0), AutoMerchant.lua's one line per merchant visit (2.5.0) and
+-- RankBars.lua's one line per spell updated.
 function ns.ChatLine(text)
   print("|cffff9933" .. tostring(text) .. "|r")
 end
