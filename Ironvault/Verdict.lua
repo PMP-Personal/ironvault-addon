@@ -15,7 +15,8 @@ the reasons ("Uses" lines) and "Keep: ..." on the header; BagMarks.lua and Rooms
   ns.OnVerdictsChanged(fn)        fn(itemID) after a mark changed, fn(nil) after anything else changed
 
 Reason kinds, strongest first: mark, quest, craft, gear, use, none. Each reason also says whether it is a
-reason to keep (keep = true: mark Keep, a quest in your log or still open to you, a profession of one of your
+reason to keep (keep = true: mark Keep, a quest in your log or still open to you
+(ordinary materials: only in your log), a profession of one of your
 characters that uses it, a key) and whether it is a use at all (use = true: those, plus gear this class can
 wear, consumables, bags, recipes, ...). short is the word "Keep: ..." shows. A verdict is "keep" when any
 non-mark reason is a reason to keep.
@@ -400,7 +401,10 @@ end
 -- Quests
 ---------------------------------------------------------------------------------------------------
 
-local QUEST_ITEM = 12
+local QUEST_ITEM, MISC = 12, 15
+-- Ordinary materials: a quest that could want some later is worth knowing, but no reason to hold them all
+-- back. Only a quest in the log is. 0 consumable, 5 reagent, 7 trade goods.
+local ORDINARY = { [0] = true, [5] = true, [7] = true }
 
 -- Adds the quest reasons. Returns true when quest uses could be judged (QuestieDB answers).
 local function QuestReasons(id, f, out)
@@ -408,6 +412,7 @@ local function QuestReasons(id, f, out)
   if not Q then return false end
   local list = Q.ForItem(id, f.name)
   local grouped = { other = {}, past = {}, done = {} }
+  local hold = not ORDINARY[f.class or -1]
   for _, q in ipairs(list) do
     local s = q.status
     if s == "log" then
@@ -415,19 +420,25 @@ local function QuestReasons(id, f, out)
                         short = "quest", rank = 1 }
     elseif s == "open" then
       local text = (q.role == "starts") and ("Starts quest: " .. q.name) or ("Quest: " .. q.name .. " (not done yet)")
-      out[#out + 1] = { kind = "quest", text = text, keep = true, use = true, short = "quest", rank = 2 }
+      out[#out + 1] = { kind = "quest", text = text, keep = hold or q.role == "starts", use = true, short = "quest", rank = 2 }
     elseif s == "later" then
       local text = ((q.role == "starts") and "Starts quest: " or "Quest: ") .. q.name .. " (from level " .. (q.level or "?") .. ")"
-      out[#out + 1] = { kind = "quest", text = text, keep = true, use = true, short = "quest", rank = 3 }
+      out[#out + 1] = { kind = "quest", text = text, keep = hold or q.role == "starts", use = true, short = "quest",
+                        rank = 3 }
+    elseif s == "alt" then
+      -- Not needed here: free to sell, or to send to the one who still can use it.
+      out[#out + 1] = { kind = "quest", text = "Quest: " .. q.name .. " (not needed here; " .. q.who ..
+                        " hasn't done it" .. (q.level and (", from level " .. q.level) or "") .. ")",
+                        keep = false, use = true, short = "quest", rank = 4 }
     elseif grouped[s] then
       local g = grouped[s]
       g[#g + 1] = q
     end
   end
   local WHY = {
-    other = { "only other classes or races", "for other classes or races only", 4 },
-    past = { "your level is past it", "your level is past them", 5 },
-    done = { "done", "all done", 6 },
+    other = { "only other classes or races", "for other classes or races only", 5 },
+    past = { "your level is past it", "your level is past them", 6 },
+    done = { "done", "all done", 7 },
   }
   for _, s in ipairs({ "other", "past", "done" }) do
     local g = grouped[s]
@@ -439,7 +450,7 @@ local function QuestReasons(id, f, out)
                         short = "quest", rank = WHY[s][3] }
     end
   end
-  return Q.HasDB() or #list > 0
+  return not Q.Building() and (Q.HasDB() or #list > 0)
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -609,9 +620,11 @@ local function Compute(id, link)
   if not keep then
     if f.class == TRADE_GOODS and not craftJudged and not use then
       unknown = "Crafting uses unknown: no Uses.lua from the desktop, or it is too old"
-    elseif f.class == QUEST_ITEM and not questJudged then
+    elseif ns.Quests and ns.Quests.Building() then
+      unknown = "Still reading the quests, ask again in a few seconds"
+    elseif (f.class == QUEST_ITEM or (f.class == MISC and f.quality ~= 0 and not use)) and not questJudged then
       local problem = ns.Quests and ns.Quests.DBProblem and ns.Quests.DBProblem()
-      unknown = "Quest item: " .. (problem or "its quest isn't known")
+      unknown = (f.class == QUEST_ITEM and "Quest item: " or "It may be for a quest: ") .. (problem or "its quest isn't known")
     end
     if unknown then keep = nil end
   end
@@ -665,6 +678,7 @@ end
 local function SaveVerdicts()
   local c = ns.char
   if not c then return end
+  if ns.Quests and ns.Quests.Building() then return end    -- told again when the quest index is ready
   local items, any = {}, false
   for _, box in ipairs({ c.bags or {}, c.bank or {}, c.mail or {} }) do
     for _, e in ipairs(box.items or {}) do

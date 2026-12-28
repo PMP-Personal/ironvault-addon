@@ -2,8 +2,8 @@
 Ironvault - BagPanel.lua
 
 The left side of the Ironvault Sell tab: the items in your bags that can go on the auction house, shown
-as icons grouped by item category. Soulbound items, quest items and anything the game says can't be
-auctioned are left out. Groups can be collapsed; that is remembered in IronvaultDB.ui.sell.collapsed.
+as icons grouped by item category. Soulbound items and anything the game says can't be auctioned are left
+out. Quest items the game does let you auction (the Green Hills of Stranglethorn pages) are shown. Groups can be collapsed; that is remembered in IronvaultDB.ui.sell.collapsed.
 
 SAFETY (docs/auction-ui-plan.md, section 1):
   * Reads bag slots with plain getters only (ns.ContainerInfo, C_Item.GetItemInfoInstant, the game's
@@ -117,10 +117,11 @@ local function MaxStack(id)
   return 1
 end
 
--- Can this bag item go on the auction house? Soulbound and quest items never; then the game's own check.
+-- Can this bag item go on the auction house? Soulbound items never; then the game's own check. Some quest items
+-- can (the Green Hills of Stranglethorn pages): they are shown only when the game itself can say so.
 local function Sellable(loc, info, classID)
   if info.isBound then return false end
-  if classID == QUEST_CLASS then return false end
+  if classID == QUEST_CLASS and not (C_AuctionHouse and C_AuctionHouse.IsSellItemValid) then return false end
   if ns.AH and ns.AH.IsSellItemValid then
     local ok, v = pcall(ns.AH.IsSellItemValid, loc)
     if ok then return v and true or false end

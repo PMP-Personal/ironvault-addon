@@ -14,6 +14,16 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.8.1", date = "2026-12-28", lines = {
+    "Sell tab: quest items the auction house accepts, like the Green Hills of Stranglethorn pages, now show in the list.",
+  }},
+  {version = "2.8.0", date = "2026-12-28", lines = {
+    "Quest items: the tooltip now also knows quests you haven't picked up yet, and says which of your other characters still needs an item this one is finished with.",
+    "Cloth, bars and other ordinary materials are only kept for a quest while that quest is in your log.",
+    "Items for quests, like the Green Hills of Stranglethorn pages, are no longer called junk by mistake.",
+    "Log in once on each character so the addon knows which quests they've finished.",
+    "Ironvault's page has a new Quests tab: what every quest gives and what it asks for.",
+  }},
   {version = "2.7.0", date = "2026-12-27", lines = {
     "The addon now saves which of your items are for quests, worth keeping or junk, so Ironvault on the PC never suggests selling something a quest still needs.",
     "Nothing looks different in the game with this update.",
@@ -51,20 +61,4 @@ ns.CHANGES = {
   {version = "2.4.2", date = "2026-12-16", lines = {
     "Small fixes to the Ironvault app.",
   }},
-  {version = "2.4.1", date = "2026-12-16", lines = {
-    "The Ironvault app now follows the household server when it moves (to the Raspberry Pi), with nothing to change on your PC.",
-    "First release delivered through the Ironvault app.",
-  }},
-  {
-    version = "2.4.0",
-    date = "2026-12-16",
-    lines = {
-      "Item uses on tooltips can also list the other account's characters. It is off at first: switch it on "
-        .. "under Tooltips. Keep and Toss marks and Make room still count only your own characters.",
-      "After an update that adds new files, Ironvault says \"Restart WoW to finish the Ironvault update\" in "
-        .. "chat and here. Until you restart, only the new parts are switched off.",
-      "Updates to Ironvault and its prices now arrive through the Ironvault app.",
-      "The settings now show what changed in the latest version (this list).",
-    },
-  },
 }

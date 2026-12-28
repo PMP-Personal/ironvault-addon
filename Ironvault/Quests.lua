@@ -11,7 +11,8 @@ Two sources:
      an item of a quest in the log, or an item that starts a quest).
   2. QuestieDB (GPL-3.0), when it is installed, through its published contract API only
      (GetLibQuestieDB(6, addonName), docs/auction-ui-contracts.md 11.0): for an item, the quests related to
-     it (Item.relatedQuests: quests that ask for it) and the quest it starts (Item.startQuest); for each such
+     it and the quest it starts (Item.startQuest). QuestieDB fills Item.relatedQuests for few items only, so
+     after login every quest is read once, a few per frame, into an index of the items it asks for; for each such
      quest its objectives, the items it needs or hands out, its name, required level, races, classes,
      repeatable flag and the faction its quest givers are friendly to. Read only: nothing is registered, corrected or written into QuestieDB. Without it there
      are no quest reasons beyond the quest log.
@@ -25,9 +26,15 @@ Two sources:
               "other"     only for other classes or races
               "past"      this character's level is above the quest's maximum
               "done"      completed (and not repeatable)
+              "alt"       this character has no use for it, but another character of this account hasn't done
+                          it: who = its name, level = the required level when it is still below it
       role    "objective" asked for, "needed" needed to start or do it, "starts" starts the quest,
               "supplied"  handed over by the quest (only reported while the quest is in the log)
+  ns.Quests.Building()         true while the index isn't ready: "no quest found" can't be said yet
   ns.Quests.Invalidate()       the log changed (Verdict.lua calls it on QUEST_LOG_UPDATE and BAG_UPDATE_DELAYED)
+
+Saves chars[guid].quests_done = { t =, ids = "2,5,..." } (every finished quest) and race_id, so the other
+characters of the account can be told what this one still needs.
 
 SAFETY: plain getters only, within the rules in Core.lua. Nothing is selected in the quest log (no
 SelectQuestLogEntry / SetSelectedQuest), nothing is requested, nothing is sent. Every QuestieDB call runs in
@@ -43,6 +50,8 @@ ns.Quests = Q
 local QUESTIEDB_CONTRACT = 6
 local OBJECTIVE_ITEMS = 3          -- QuestieDB objectives: {creatures, objects, items, ...}
 local SPECIAL_FLAG_REPEATABLE = 1
+local QUESTS_PER_FRAME = 40        -- index building: about 6,200 quests in a few seconds
+local ALT_MIN_LEVEL = 10           -- assumed: a character below this is a bank, not one that will quest
 
 local type, pairs, ipairs, tonumber, pcall = type, pairs, ipairs, tonumber, pcall
 
@@ -156,8 +165,75 @@ local function QuestFacts(questID)
   return f
 end
 
+-- The index: { [itemID] = { [questID] = role } }, from every quest's objectives, needed and supplied items.
+local index                -- nil until built
+local building = false
+
+local function AddIndex(map, itemID, questID, role)
+  itemID = tonumber(itemID)
+  if not itemID or itemID <= 0 then return end
+  local m = map[itemID]
+  if not m then
+    m = {}
+    map[itemID] = m
+  end
+  m[questID] = m[questID] or role          -- added strongest role first
+end
+
+local function IndexQuest(map, questID)
+  local objectives = Read("Quest", questID, "objectives")
+  local items = type(objectives) == "table" and objectives[OBJECTIVE_ITEMS] or nil
+  if type(items) == "table" then
+    for _, o in ipairs(items) do AddIndex(map, type(o) == "table" and o[1] or o, questID, "objective") end
+  end
+  local needed = Read("Quest", questID, "requiredSourceItems")
+  if type(needed) == "table" then
+    for _, id in ipairs(needed) do AddIndex(map, id, questID, "needed") end
+  end
+  AddIndex(map, Read("Quest", questID, "sourceItemId"), questID, "supplied")
+end
+
+-- True from login until the index is ready (also before the first quest is read).
+function Q.Building()
+  return Q.HasDB() and index == nil
+end
+
 -- The quests QuestieDB links to an item: { [questID] = role }. Cached for the session.
 local itemQuests = {}
+
+local function BuildIndex()
+  if index or building or not Q.HasDB() then return end
+  local ok, ids = pcall(function() return lib.Quest.GetAllIds() end)
+  if not ok or type(ids) ~= "table" then
+    failed = true                          -- without the index "no quest found" would be a guess
+    ns.LogError("QuestieDB ids", ids)
+    return
+  end
+  building = true
+  local map, at = {}, 0
+  local function Finish()
+    building = false
+    if not failed then index = map end
+    itemQuests = {}                        -- answers given before the index was ready
+    if ns.InvalidateVerdicts then ns.InvalidateVerdicts() end
+  end
+  local function Step()
+    local good, err = pcall(function()
+      for i = at + 1, math.min(at + QUESTS_PER_FRAME, #ids) do IndexQuest(map, ids[i]) end
+    end)
+    if not good then
+      failed = true
+      ns.LogError("quest index", err)
+    end
+    at = at + QUESTS_PER_FRAME
+    if failed or at >= #ids then
+      Finish()
+    else
+      C_Timer.After(0, Step)
+    end
+  end
+  Step()
+end
 
 local function DBQuestsFor(itemID)
   local found = itemQuests[itemID]
@@ -165,12 +241,15 @@ local function DBQuestsFor(itemID)
   if not ns.char then return {} end      -- before login QuestieDB isn't asked (and nothing is cached)
   found = {}
   if Q.HasDB() then
+    for questID, role in pairs(index and index[itemID] or {}) do
+      if QuestFacts(questID) then found[questID] = role end
+    end
     local related = Read("Item", itemID, "relatedQuests")
     if type(related) == "table" then
       for _, questID in ipairs(related) do
         questID = tonumber(questID)
         local f = questID and QuestFacts(questID)
-        if f then
+        if f and not found[questID] then
           -- QuestieDB relates a quest to the items it asks for; the other roles are checked by name.
           local items = type(f.objectives) == "table" and f.objectives[OBJECTIVE_ITEMS] or nil
           local role = "objective"
@@ -327,31 +406,37 @@ local function Flag(mask, bit)
   return mask % (2 * bit) >= bit       -- arithmetic: Forever's race masks go past 32 bits
 end
 
--- true when the quest's race or class mask, or its quest givers' faction, leaves this character out.
-local function Restricted(f)
+-- Who a quest is judged for: { faction = "Alliance", class = token, classID =, raceID =, level = }.
+local function Me()
+  local who = { level = (UnitLevel and ns.num(UnitLevel("player"))) or 1 }
+  who.faction = UnitFactionGroup and UnitFactionGroup("player") or nil
+  local _, token, classID = UnitClass("player")
+  who.class, who.classID = token, tonumber(classID)
+  local _, _, raceID = UnitRace("player")
+  who.raceID = tonumber(raceID)
+  return who
+end
+
+-- true when the quest's race or class mask, or its quest givers' faction, leaves the character out.
+local function Restricted(f, who)
   if f.faction then
-    local mine = UnitFactionGroup and UnitFactionGroup("player")
-    mine = (mine == "Alliance" and "A") or (mine == "Horde" and "H") or nil
-    if mine and mine ~= f.faction then return true end
+    local side = (who.faction == "Alliance" and "A") or (who.faction == "Horde" and "H") or nil
+    if side and side ~= f.faction then return true end
   end
+  local enum = lib and type(lib.Enum) == "table" and lib.Enum or nil
   if f.classes > 0 then
-    local _, token, classID = UnitClass("player")
-    local enum = lib and type(lib.Enum) == "table" and type(lib.Enum.classKeys) == "table" and lib.Enum.classKeys or nil
-    local bit = enum and tonumber(enum[token or ""])
-    if not bit and tonumber(classID) and classID > 0 then bit = 2 ^ (classID - 1) end
+    local bit = enum and type(enum.classKeys) == "table" and tonumber(enum.classKeys[who.class or ""]) or nil
+    if not bit and who.classID and who.classID > 0 then bit = 2 ^ (who.classID - 1) end
     if bit and bit > 0 and not Flag(f.classes, bit) then return true end
   end
   if f.races > 0 then
-    local _, _, raceID = UnitRace("player")
-    local enum = lib and type(lib.Enum) == "table" and lib.Enum or nil
-    local bit = enum and type(enum.raceMaskById) == "table" and tonumber(enum.raceMaskById[raceID or 0]) or nil
+    local bit = enum and type(enum.raceMaskById) == "table" and tonumber(enum.raceMaskById[who.raceID or 0]) or nil
     if bit and bit > 0 then
       if not Flag(f.races, bit) then return true end
     else
       -- A race the data doesn't know: go by the faction masks, else assume it is open.
       local masks = enum and type(enum.factionRaceMasks) == "table" and enum.factionRaceMasks or nil
-      local faction = UnitFactionGroup and UnitFactionGroup("player")
-      local other = (faction == "Alliance" and "Horde") or (faction == "Horde" and "Alliance") or nil
+      local other = (who.faction == "Alliance" and "Horde") or (who.faction == "Horde" and "Alliance") or nil
       if masks and other and tonumber(masks[other]) == f.races then return true end
     end
   end
@@ -386,18 +471,86 @@ local function Title(questID, L)
   return "quest " .. questID
 end
 
-local ORDER = { log = 1, open = 2, later = 3, other = 4, past = 5, done = 6 }
+---------------------------------------------------------------------------------------------------
+-- Finished quests, saved per character, and the account's other characters
+---------------------------------------------------------------------------------------------------
+
+local function SaveDone()
+  local c = ns.char
+  if not c then return end
+  local _, _, raceID = UnitRace("player")
+  c.race_id = tonumber(raceID) or c.race_id
+  local ids = {}
+  if C_QuestLog and C_QuestLog.GetAllCompletedQuestIDs then
+    local ok, list = pcall(C_QuestLog.GetAllCompletedQuestIDs)
+    if ok and type(list) == "table" then
+      for _, id in ipairs(list) do ids[#ids + 1] = tonumber(id) end
+    end
+  elseif GetQuestsCompleted then
+    local ok, map = pcall(GetQuestsCompleted)
+    if ok and type(map) == "table" then
+      for id, done in pairs(map) do if done then ids[#ids + 1] = tonumber(id) end end
+    end
+  end
+  if #ids == 0 then return end             -- not loaded yet, or none: keep the last good read
+  table.sort(ids)
+  c.quests_done = { t = ns.now(), ids = table.concat(ids, ",") }
+end
+
+ns.On("PLAYER_ENTERING_WORLD", function()
+  ns.Debounce("quests done", 5, SaveDone)
+  ns.Debounce("quest index", 3, BuildIndex)
+end)
+ns.On("QUEST_TURNED_IN", function() ns.Debounce("quests done", 5, SaveDone) end)
+
+-- The account's other characters whose finished quests are known. They don't change while this one plays.
+local alts
+
+local function Alts()
+  if alts then return alts end
+  local list = {}
+  for guid, c in pairs(ns.db and ns.db.chars or {}) do
+    local saved = type(c) == "table" and type(c.quests_done) == "table" and ns.str(c.quests_done.ids)
+    local level = type(c) == "table" and ns.num(c.level) or 0
+    if saved and guid ~= ns.guid and level >= ALT_MIN_LEVEL then
+      local done = {}
+      for id in saved:gmatch("%d+") do done[tonumber(id)] = true end
+      list[#list + 1] = { name = ns.str(c.name) or "another character", faction = c.faction, class = c.class,
+                          raceID = tonumber(c.race_id), level = level, done = done }
+    end
+  end
+  table.sort(list, function(a, b) return a.name < b.name end)
+  alts = list
+  return list
+end
+
+-- The other characters that could still do the quest: names, and the level the first one still has to reach.
+local function AltsFor(questID)
+  local f = QuestFacts(questID)
+  if not f or f.repeatable then return nil end
+  local names, level = {}, nil
+  for _, a in ipairs(Alts()) do
+    if not a.done[questID] and not Restricted(f, a) and (f.maxLevel == 0 or a.level <= f.maxLevel) then
+      names[#names + 1] = a.name
+      if #names == 1 and f.level > a.level then level = f.level end
+    end
+  end
+  if #names == 0 then return nil end
+  return table.concat(names, ", "), level
+end
+
+local ORDER = { log = 1, open = 2, later = 3, alt = 4, other = 5, past = 6, done = 7 }
 
 -- Where this character stands with one quest, or nil when it doesn't count (a supplied item outside the log).
-local function Status(questID, role, L, myLevel)
+local function Status(questID, role, L, me)
   if OnQuest(questID, L) then return "log" end
   if role == "supplied" then return nil end
   local f = QuestFacts(questID)
-  if f and Restricted(f) then return "other" end
+  if f and Restricted(f, me) then return "other" end
   local done = Done(questID)
   if done and not (f and f.repeatable and role ~= "starts") then return "done" end
-  if f and f.maxLevel > 0 and myLevel > f.maxLevel then return "past" end
-  if f and f.level > myLevel then return "later", f.level end
+  if f and f.maxLevel > 0 and me.level > f.maxLevel then return "past" end
+  if f and f.level > me.level then return "later", f.level end
   return "open"
 end
 
@@ -419,12 +572,18 @@ function Q.ForItem(itemID, name)
   local starter = L.starters[itemID]
   if starter then roles[starter] = "starts" end
 
-  local myLevel = (UnitLevel and ns.num(UnitLevel("player"))) or 1
+  local me = Me()
   local list = {}
   for questID, role in pairs(roles) do
-    local status, level = Status(questID, role, L, myLevel)
+    local status, level = Status(questID, role, L, me)
     if status then
-      list[#list + 1] = { id = questID, name = Title(questID, L), status = status, role = role, level = level }
+      local who
+      if status == "done" or status == "past" or status == "other" then
+        local names, from = AltsFor(questID)
+        if names then status, who, level = "alt", names, from end
+      end
+      list[#list + 1] = { id = questID, name = Title(questID, L), status = status, role = role, level = level,
+                          who = who }
     end
   end
   table.sort(list, function(a, b)
