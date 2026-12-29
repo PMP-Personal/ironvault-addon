@@ -14,6 +14,11 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.11.0", date = "2026-12-29", lines = {
+    "Ironvault's page: every dungeon now has a map with the way to each boss, including the new ones.",
+    "Ironvault's page: dungeon quests are shown as whole chains, from the first step, with the one to do next.",
+    "Nothing changes in the game with this update.",
+  }},
   {version = "2.10.0", date = "2026-12-29", lines = {
     "Ironvault's page: each dungeon now has a guide, with the way to the entrance, where to pick up its quests, and a map, tips and loot for every boss.",
     "Ironvault's page: the world map can show just the quest givers for one dungeon.",
@@ -58,10 +63,5 @@ ns.CHANGES = {
     "Sell: Post works half a second after Search (was one second).",
     "Ironvault on your PC: the Wealth over time graph is full width, with filters for characters and accounts, date ranges, drag to zoom, daily or weekly points, change and per-hour views. Click a point to see what changed. The net worth boxes show each account.",
     "Ironvault on your PC loads much faster.",
-  }},
-  {version = "2.5.0", date = "2026-12-16", lines = {
-    "When you open a merchant, Ironvault sells your grey items and repairs your gear with your own gold, then says what it did in chat. Items you marked Keep are never sold. Switch either off in the settings under Merchants.",
-    "Quest items: the tooltip now says whether the QuestieDB addon is missing or too old, instead of only that the quest isn't known.",
-    "This update adds a file: restart WoW (a /reload isn't enough).",
   }},
 }
