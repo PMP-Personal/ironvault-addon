@@ -14,6 +14,12 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.10.0", date = "2026-12-29", lines = {
+    "Ironvault's page: each dungeon now has a guide, with the way to the entrance, where to pick up its quests, and a map, tips and loot for every boss.",
+    "Ironvault's page: the world map can show just the quest givers for one dungeon.",
+    "Ironvault's page: tabs open faster, and a bar shows progress when something takes a moment.",
+    "Nothing changes in the game with this update.",
+  }},
   {version = "2.9.0", date = "2026-12-29", lines = {
     "Merchants: shift-click an item to type how many to buy, then press Enter. Shift-click + or click Max for the most you can buy at once. It shows the total cost, and has a switch in the settings under Merchants.",
     "This update adds a file: restart WoW (a /reload isn't enough).",
@@ -57,9 +63,5 @@ ns.CHANGES = {
     "When you open a merchant, Ironvault sells your grey items and repairs your gear with your own gold, then says what it did in chat. Items you marked Keep are never sold. Switch either off in the settings under Merchants.",
     "Quest items: the tooltip now says whether the QuestieDB addon is missing or too old, instead of only that the quest isn't known.",
     "This update adds a file: restart WoW (a /reload isn't enough).",
-  }},
-  {version = "2.4.3", date = "2026-12-16", lines = {
-    "Settings: long labels no longer run into the next column.",
-    "Settings: What changed now lists recent versions, not only the newest.",
   }},
 }
