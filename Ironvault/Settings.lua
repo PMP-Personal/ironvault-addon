@@ -51,6 +51,7 @@ local DEFAULTS = {
   uses_other_account = false,     -- 2.4.0: item uses on tooltips also name the other account's characters
   auto_sell_junk = true,          -- 2.5.0: sell grey items when a merchant opens (AutoMerchant.lua)
   auto_repair = true,             -- 2.5.0: repair with your own gold when a merchant opens (AutoMerchant.lua)
+  buy_amount = true,              -- shift-click at a merchant opens Ironvault's amount box (BuyAmount.lua)
   mail_names = true,              -- the mail To: box suggests only known names (MailNames.lua)
   rank_bars = true,               -- a newly learned spell rank replaces the old one on the bars (RankBars.lua)
 }
@@ -337,6 +338,7 @@ local function Build(p)
   right:Header("Merchants")
   right:Check("auto_sell_junk", "Sell grey items when a merchant opens")
   right:Check("auto_repair", "Repair with your gold when a merchant opens")
+  right:Check("buy_amount", "Shift-click an item to type how many to buy")
   right.y = right.y - 10
   right:Header("Mail and spells")
   right:Check("mail_names", "Mail: suggest only names you know")

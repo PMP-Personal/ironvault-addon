@@ -14,6 +14,10 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.9.0", date = "2026-12-29", lines = {
+    "Merchants: shift-click an item to type how many to buy, then press Enter. Shift-click + or click Max for the most you can buy at once. It shows the total cost, and has a switch in the settings under Merchants.",
+    "This update adds a file: restart WoW (a /reload isn't enough).",
+  }},
   {version = "2.8.1", date = "2026-12-28", lines = {
     "Sell tab: quest items the auction house accepts, like the Green Hills of Stranglethorn pages, now show in the list.",
   }},
@@ -57,8 +61,5 @@ ns.CHANGES = {
   {version = "2.4.3", date = "2026-12-16", lines = {
     "Settings: long labels no longer run into the next column.",
     "Settings: What changed now lists recent versions, not only the newest.",
-  }},
-  {version = "2.4.2", date = "2026-12-16", lines = {
-    "Small fixes to the Ironvault app.",
   }},
 }

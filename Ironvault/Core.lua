@@ -78,7 +78,7 @@ local addonName, ns = ...
 ns.loaded = {}
 ns.loaded["Core.lua"] = true
 
-ns.VERSION = "2.8.1"
+ns.VERSION = "2.9.0"
 ns.SCHEMA = 1
 
 -- Every file of the addon, in .toc order (Libs excluded). A test keeps this, the .toc and the files' own
@@ -86,7 +86,7 @@ ns.SCHEMA = 1
 ns.FILES = {
   "Core.lua", "Changes.lua", "State.lua", "Events.lua", "Gather.lua", "Instances.lua", "Prices.lua",
   "History.lua", "Lists.lua", "Settings.lua", "UI.lua", "Tooltip.lua", "Disenchant.lua", "DisenchantPanel.lua",
-  "Uses.lua", "Quests.lua", "Verdict.lua", "BagMarks.lua", "Rooms.lua", "AutoMerchant.lua",
+  "Uses.lua", "Quests.lua", "Verdict.lua", "BagMarks.lua", "Rooms.lua", "AutoMerchant.lua", "BuyAmount.lua",
   "MailNames.lua", "RankBars.lua", "Crafting.lua", "Actions.lua",
   "Tabs.lua", "BagPanel.lua", "HistoryPanel.lua", "Selling.lua", "FullScan.lua", "Shopping.lua",
 }
