@@ -311,6 +311,28 @@ local function Build(p)
   end)
   left:Note("Mark an item Keep or Toss in the Make room window. Selling and deleting happen only on your "
     .. "click, one stack per click; deleting asks you to confirm.")
+  left.y = left.y - 10
+  left:Header("Item details")
+  local IT = ns.ItemText
+  local read = left:Button("Read item details", 200, function()
+    if IT then IT.Start() end
+  end, function() return IT ~= nil and IT.CanStart() end)
+  local state = UI.Text(p, "small")
+  state:SetPoint("TOPLEFT", p, "TOPLEFT", left.x + 4, left.y)
+  state:SetWidth(280)
+  state:SetHeight(26)
+  state:SetJustifyV("TOP")
+  left.y = left.y - 30
+  local function ShowState(text)
+    state:SetText(text)
+    read:SetEnabled(IT ~= nil and IT.CanStart())
+  end
+  if IT then
+    IT.OnChange(ShowState)
+    refreshers[#refreshers + 1] = function() ShowState(IT.Status()) end
+  end
+  left:Note("Reads the game's tooltips for loot that Blizzard's website has no details of, so Ironvault's page "
+    .. "can show its stats.")
 
   local right = Column(p, 340, -64)
   right:Header("Sell tab")
