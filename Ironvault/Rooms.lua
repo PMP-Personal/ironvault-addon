@@ -8,9 +8,14 @@ fewer general bag slots are free) listing the stacks in your bags "least useful"
 junk, nothing found, then items with a use; each group by lowest whole-stack value (ns.BestWay's per-item
 value, else the vendor price, times the stack). Never listed: your Keep marks, quest items (the game's
 quest flag, or a quest reason that makes the verdict keep it), and items the verdict can't judge yet.
-Each row: Sell (only while a merchant is open, one stack per click), Delete (Delete, then Confirm in
-Ironvault's own dialog that names the item, the count, why it is suggested and what it is worth), and
-Keep / Toss, which set your own mark (ns.SetMark).
+Each group sits under a heading that folds it ("Has a use" starts folded). The Sort menu can show one plain
+list instead: lowest value, highest value or name (remembered in IronvaultDB.ui.room.sort).
+Each row has one button: Sell (while an open merchant buys the item, one stack per click), otherwise Delete
+(then Delete again in Ironvault's own dialog, which names the item, the count, why it is suggested and what
+it is worth). A right-click on a row opens a small menu: Keep and Toss set your own mark (ns.SetMark),
+Delete... opens the same dialog.
+Below everything, folded, is "Kept": the stacks in your bags you marked Keep. They are never offered; their
+one button, Unmark, only removes your mark.
 
 Loot room: when the loot window opens (or changes) and an item in it won't fit in your bags, a card
 beside the loot window offers, best first: combine two part stacks of one item (one click), move a stack
@@ -52,12 +57,13 @@ local REAGENT_BAG = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag or nil
 local CLASS_CONTAINER, CLASS_QUIVER = 1, 11
 local AUTO_FREE = 2           -- a merchant opening with this many general slots free or fewer shows Make room
 
-local GROUP_TEXT = { "Marked Toss", "Junk", "No use found", "Has a use" }
+local GROUP_TEXT = { "Marked Toss", "Junk", "No use found", "Has a use", "Kept" }
 local GROUP_WHY = {
   "you marked it Toss",
   "it is junk (grey, or nothing uses it and a merchant buys it)",
   "nothing in your quests, recipes or gear uses it",
   "it has a use, but less than the rest",
+  "you marked it Keep",
 }
 
 -- Windows in which using a bag item means something other than selling it.
@@ -303,16 +309,17 @@ local function Classify(e)
   return 4, v
 end
 
--- Whole-stack value: per item ns.BestWay's value (vendor, AH net or disenchant), else the vendor price.
+-- Whole-stack value and where it comes from ("Auction" | "Disenchant" | "Vendor"): per item ns.BestWay's
+-- value (vendor, AH net or disenchant), else the vendor price.
 local function StackValue(e)
-  local per
+  local per, way
   if ns.BestWay then
-    local ok, _, value = pcall(ns.BestWay, e.id, e.link)
-    if ok and type(value) == "number" and value > 0 then per = value end
+    local ok, best, value = pcall(ns.BestWay, e.id, e.link)
+    if ok and type(value) == "number" and value > 0 then per, way = value, best end
   end
-  if not per and ns.VendorSellPrice then per = ns.VendorSellPrice(e.id) end
+  if not per and ns.VendorSellPrice then per, way = ns.VendorSellPrice(e.id), "Vendor" end
   if not per then return nil end
-  return per * (e.count or 1)
+  return per * (e.count or 1), way
 end
 
 local function FirstReason(v)
@@ -328,7 +335,7 @@ local function Candidates(stacks)
     local group, v = Classify(e)
     if group then
       e.group, e.verdict = group, v
-      e.value = StackValue(e)
+      e.value, e.best = StackValue(e)
       e.vendor = ns.VendorSellPrice and ns.VendorSellPrice(e.id) or nil
       out[#out + 1] = e
     end
@@ -347,7 +354,7 @@ end
 local function WhyText(e)
   local why = GROUP_WHY[e.group] or "?"
   local first = FirstReason(e.verdict)
-  if first and e.group ~= 3 then why = why .. " (" .. first .. ")" end
+  if first and e.group ~= 3 and e.group ~= 5 then why = why .. " (" .. first .. ")" end
   return why
 end
 
@@ -500,7 +507,7 @@ local function SetMarkFor(e, mark, where)
   ns.SetMark(e.id, mark)   -- Verdict.lua tells BagMarks.lua (ns.OnVerdictsChanged)
   local name = e.link or e.name or ("item " .. e.id)
   if mark == "keep" then
-    SayIn(where, name .. " is marked Keep: it won't be offered again.", GOOD)
+    SayIn(where, name .. " is marked Keep: it's under Kept at the bottom of the list.", GOOD)
   elseif mark == "toss" then
     SayIn(where, name .. " is marked Toss.", GOOD)
   else
@@ -513,13 +520,30 @@ end
 -- Make room window
 ---------------------------------------------------------------------------------------------------
 
-local WIDTH, HEIGHT = 680, 430
-local ROW_H, ROWS = 24, 12
+local WIDTH, HEIGHT = 500, 446
+local ROW_H, ROWS = 24, 13
+local BAR_W = 10
+local NAME_W = 190            -- the name and its count
+local MENU_W, MENU_ITEM_H = 190, 20
+local USED_GROUP = 4          -- "Has a use": starts folded, so useful items aren't beside a Sell button
+local KEPT_GROUP = 5          -- your Keep marks: shown so a mark can be removed, never sold or deleted
 
-local win, rowFrames, statusText, emptyText, countText, roomDialog
-local entries = {}
+local SORTS = {
+  { value = "useful", text = "Least useful first" },
+  { value = "low", text = "Lowest value first" },
+  { value = "high", text = "Highest value first" },
+  { value = "name", text = "Name" },
+}
+local VALUE_TAG = { Auction = "auction", Disenchant = "disenchant" }   -- worth more there than at a merchant
+
+local win, slots, bar, statusText, emptyText, freeText, sortChoice, rowMenu, roomDialog
+local entries = {}            -- the stacks on offer, least useful first (Candidates)
+local kept = {}               -- the stacks you marked Keep, by name (KeptStacks); never in entries
+local lines = {}              -- what the list shows: { group =, count = } headings and { entry = } rows
+local folded = {}             -- [group] = true; starts afresh each time the window opens
 local offset = 0
 local autoOpened = false
+local settingBar = false
 
 local function SetStatus(text, colour)
   if not statusText then return end
@@ -533,6 +557,15 @@ local function RoomState()
   if type(db.ui) ~= "table" then db.ui = {} end
   if type(db.ui.room) ~= "table" then db.ui.room = {} end
   return db.ui.room
+end
+
+-- The remembered order: one of SORTS, else "useful".
+local function SortKey()
+  local key = RoomState().sort
+  for _, s in ipairs(SORTS) do
+    if s.value == key then return key end
+  end
+  return "useful"
 end
 
 local function SavePos()
@@ -552,118 +585,302 @@ local function PlaceWindow()
   end
 end
 
-local function RowButtons(r, e)
-  local combat = InCombat()
-  r.sell:SetEnabled(not combat and SellBlocked() == nil and (e.vendor or 0) > 0 and not e.locked)
-  r.delete:SetEnabled(not combat and not e.locked)
-  local marks = type(ns.SetMark) == "function"
-  r.keep:SetEnabled(marks)
-  r.toss:SetEnabled(marks)
-  r.toss:SetText((e.verdict and e.verdict.mark == "toss") and "Unmark" or "Toss")
+-- The stacks in the bags with your own Keep mark, by name.
+local function KeptStacks(stacks)
+  local out = {}
+  if type(ns.GetMark) ~= "function" then return out end
+  for _, e in ipairs(stacks) do
+    if ns.GetMark(e.id) == "keep" then
+      e.group, e.verdict = KEPT_GROUP, VerdictOf(e.id, e.link)
+      e.value, e.best = StackValue(e)
+      out[#out + 1] = e
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.name ~= b.name then return tostring(a.name) < tostring(b.name) end
+    if a.bag ~= b.bag then return a.bag < b.bag end
+    return a.slot < b.slot
+  end)
+  return out
+end
+
+-- The stacks on offer: groups under headings, or one plain list in the chosen order.
+local function BuildOffered()
+  local key = SortKey()
+  if key == "useful" then
+    local counts = {}
+    for _, e in ipairs(entries) do counts[e.group] = (counts[e.group] or 0) + 1 end
+    local last
+    for _, e in ipairs(entries) do
+      if e.group ~= last then
+        last = e.group
+        lines[#lines + 1] = { group = last, count = counts[last] }
+      end
+      if not folded[last] then lines[#lines + 1] = { entry = e } end
+    end
+    return
+  end
+  for i, e in ipairs(entries) do lines[i] = { entry = e, rank = i } end   -- rank: ties stay in "useful" order
+  table.sort(lines, function(a, b)
+    local x, y = a.entry, b.entry
+    if key == "name" then
+      local n, m = tostring(x.name):lower(), tostring(y.name):lower()
+      if n ~= m then return n < m end
+    else
+      if (x.value ~= nil) ~= (y.value ~= nil) then return x.value ~= nil end   -- unknown values last
+      if x.value and x.value ~= y.value then
+        if key == "low" then return x.value < y.value end
+        return x.value > y.value
+      end
+    end
+    return a.rank < b.rank
+  end)
+end
+
+-- Builds `lines`: the stacks on offer, then the Kept group whatever the order.
+local function BuildLines()
+  lines = {}
+  BuildOffered()
+  if #kept == 0 then return end
+  lines[#lines + 1] = { group = KEPT_GROUP, count = #kept }
+  if folded[KEPT_GROUP] then return end
+  for _, e in ipairs(kept) do lines[#lines + 1] = { entry = e } end
+end
+
+-- The row's one button: Unmark for a Kept row, Sell when the open merchant buys the item, otherwise Delete.
+-- r.act is what the button says, and the click does exactly that (never a sale from a button that says Delete).
+local function RowButton(r, e)
+  local ready = not InCombat() and not e.locked
+  if e.group == KEPT_GROUP then
+    r.act = "unmark"
+    r.main:SetNormalFontObject("GameFontHighlightSmall")
+    r.main:SetText("Unmark")
+    r.main:SetEnabled(true)   -- changes only your mark, so in combat too
+  elseif MerchantOpen() and (e.vendor or 0) > 0 then
+    r.act = "sell"
+    r.main:SetNormalFontObject("GameFontNormalSmall")
+    r.main:SetText("Sell")
+    r.main:SetEnabled(ready and SellBlocked() == nil)
+  else
+    r.act = "delete"
+    r.main:SetNormalFontObject("GameFontHighlightSmall")
+    r.main:SetText("Delete")
+    r.main:SetEnabled(ready)
+  end
+end
+
+local function ShowEntry(r, e)
+  r.icon:SetTexture(e.icon or Facts(e.id).icon)
+  r.count:SetText((e.count or 1) > 1 and ("x" .. e.count) or "")
+  r.name:SetWidth(0)   -- its natural width, then cut so the count always fits behind it
+  r.name:SetText(e.name or ("item " .. e.id))
+  r.name:SetTextColor(QualityColour(e.quality))
+  r.name:SetWidth(min((r.name:GetStringWidth() or 0) + 2, NAME_W - (r.count:GetStringWidth() or 0) - 6))
+  r.value:SetText(ValueText(e))
+  r.tag:SetText(VALUE_TAG[e.best or ""] or "")
+  RowButton(r, e)
+end
+
+local function ShowFree()
+  local n = GeneralFree()
+  local text = n .. (n == 1 and " bag slot free." or " bag slots free.")
+  if InCombat() then
+    text = text .. " Wait until combat ends."
+  elseif not MerchantOpen() then
+    text = text .. " Open a merchant to sell."
+  else
+    local blocked = SellBlocked()
+    if blocked then text = text .. " " .. blocked end
+  end
+  freeText:SetText(text)
 end
 
 local function ShowRows()
-  if not rowFrames then return end
-  local n = #entries
-  offset = max(0, min(offset, n - ROWS))
+  if not slots then return end
+  local n = #lines
+  local most = max(0, n - ROWS)
+  offset = max(0, min(offset, most))
   for i = 1, ROWS do
-    local r = rowFrames[i]
-    local e = entries[offset + i]
-    r.data = e
-    if e then
-      r.icon:SetTexture(e.icon or Facts(e.id).icon)
-      r.name:SetText(e.name or ("item " .. e.id))
-      r.name:SetTextColor(QualityColour(e.quality))
-      r.count:SetText((e.count or 1) > 1 and tostring(e.count) or "")
-      r.value:SetText(ValueText(e))
-      r.why:SetText(GROUP_TEXT[e.group] or "")
-      RowButtons(r, e)
-      r:Show()
-    else
-      r:Hide()
+    local r, h = slots[i].row, slots[i].head
+    local line = lines[offset + i]
+    r.data = line and line.entry or nil
+    h.group = line and line.group or nil
+    if r.data then ShowEntry(r, r.data) end
+    if h.group then
+      h.text:SetText((GROUP_TEXT[h.group] or "?") .. " (" .. line.count .. ")")
+      h.sign:SetTexture(folded[h.group] and "Interface\\Buttons\\UI-PlusButton-Up"
+        or "Interface\\Buttons\\UI-MinusButton-Up")
     end
+    r:SetShown(r.data ~= nil)
+    h:SetShown(h.group ~= nil)
   end
   emptyText:SetShown(n == 0)
-  if n > ROWS then
-    countText:SetText(string.format("%d-%d of %d (mouse wheel scrolls)", offset + 1, min(n, offset + ROWS), n))
-  else
-    countText:SetText(n > 0 and (n .. " stacks") or "")
-  end
+  settingBar = true
+  bar:SetMinMaxValues(0, most)
+  bar:SetValue(offset)
+  settingBar = false
+  bar:SetShown(most > 0)
+  ShowFree()
 end
 
 local function RefreshRoom()
   if not win or not win:IsShown() then return end
   local stacks = ScanBags()
   entries = Candidates(stacks)
+  kept = KeptStacks(stacks)
   if not ns.Verdict then
     emptyText:SetText("Ironvault's verdict isn't loaded, so nothing can be judged.")
   else
     emptyText:SetText("Nothing to offer: everything left is kept, a quest item, or not judged yet.")
   end
+  BuildLines()
   ShowRows()
-  local free = GeneralFree()
-  if (statusText:GetText() or "") == "" then
-    SetStatus(free .. " general bag slots free." .. (MerchantOpen() and "" or " Sell needs an open merchant."))
+end
+
+-- The right-click menu of one row. Its choices set your mark or open the delete dialog; none of them
+-- sells, moves or deletes anything itself.
+local function BuildRowMenu()
+  local UI = ns.UI
+  local menu = { items = {} }
+  local cover = CreateFrame("Button", nil, win)   -- a click anywhere else in the window closes the menu
+  cover:SetAllPoints(win)
+  cover:SetFrameLevel(win:GetFrameLevel() + 40)
+  cover:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  cover:SetScript("OnClick", function() cover:Hide() end)
+  cover:EnableMouseWheel(true)
+  cover:SetScript("OnMouseWheel", function() cover:Hide() end)
+  cover:Hide()
+  local box = UI.Panel(cover)
+  box:SetFrameStrata("FULLSCREEN_DIALOG")
+  box:SetClampedToScreen(true)
+  box:EnableMouse(true)
+  if box.SetBackdropColor then box:SetBackdropColor(0.05, 0.05, 0.05, 0.97) end
+
+  local function Item(i, onClick)
+    local it = CreateFrame("Button", nil, box)
+    it:SetHeight(MENU_ITEM_H)
+    it:SetPoint("TOPLEFT", box, "TOPLEFT", 6, -6 - (i - 1) * MENU_ITEM_H)
+    it:SetPoint("RIGHT", box, "RIGHT", -6, 0)
+    local hl = it:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.15)
+    it.text = UI.Text(it, "small")
+    it.text:SetPoint("LEFT", it, "LEFT", 4, 0)
+    it:SetScript("OnClick", function()
+      local e = menu.entry
+      cover:Hide()
+      if e then ns.Safe("room:menu", onClick, e) end
+    end)
+    menu.items[i] = it
   end
+  Item(1, function(e) SetMarkFor(e, e.group ~= KEPT_GROUP and "keep" or nil, "room") end)
+  Item(2, function(e)
+    local marked = e.verdict and e.verdict.mark == "toss"
+    SetMarkFor(e, (not marked) and "toss" or nil, "room")
+  end)
+  Item(3, function(e) AskDelete(e, "room", roomDialog) end)
+  menu.items[3].text:SetText("Delete...")
+
+  function menu:Open(e)
+    self.entry = e
+    local marked = e.verdict and e.verdict.mark == "toss"
+    local isKept = e.group == KEPT_GROUP
+    self.items[1].text:SetText(isKept and "Remove the Keep mark" or "Keep: don't offer it again")
+    self.items[3]:SetShown(not isKept)   -- a kept item can't be deleted
+    box:SetSize(MENU_W, (isKept and 2 or 3) * MENU_ITEM_H + 12)
+    self.items[2].text:SetText(marked and "Remove the Toss mark" or "Toss: move it to the top")
+    local x, y = GetCursorPosition()
+    local scale = box:GetEffectiveScale()
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+    cover:Show()
+  end
+
+  function menu:Hide()
+    self.entry = nil
+    cover:Hide()
+  end
+  return menu
+end
+
+local function PlaceSlot(f, parent, i)
+  f:SetHeight(ROW_H)
+  f:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(i - 1) * ROW_H)
+  f:SetPoint("RIGHT", parent, "RIGHT", -(BAR_W + 4), 0)
+  local hl = f:CreateTexture(nil, "HIGHLIGHT")
+  hl:SetAllPoints()
+  hl:SetColorTexture(1, 1, 1, 0.08)
+  f:Hide()
+end
+
+-- A group's heading: a click folds or unfolds the group.
+local function MakeHeading(parent, i)
+  local h = CreateFrame("Button", nil, parent)
+  PlaceSlot(h, parent, i)
+  local back = h:CreateTexture(nil, "BACKGROUND")
+  back:SetPoint("TOPLEFT", h, "TOPLEFT", 0, -2)
+  back:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", 0, 1)
+  back:SetColorTexture(1, 1, 1, 0.07)
+  h.sign = h:CreateTexture(nil, "ARTWORK")
+  h.sign:SetSize(14, 14)
+  h.sign:SetPoint("LEFT", h, "LEFT", 6, 0)
+  h.text = ns.UI.Text(h, "small", GOLD)
+  h.text:SetPoint("LEFT", h, "LEFT", 28, 0)
+  h:SetScript("OnClick", function(self)
+    ns.Safe("room:fold", function()
+      if not self.group then return end
+      folded[self.group] = not folded[self.group]
+      BuildLines()
+      ShowRows()
+    end)
+  end)
+  return h
 end
 
 local function MakeRow(parent, i)
   local UI = ns.UI
   local r = CreateFrame("Button", nil, parent)
-  r:SetHeight(ROW_H)
-  r:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(i - 1) * ROW_H)
-  r:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
-  if i % 2 == 0 then
-    local stripe = r:CreateTexture(nil, "BACKGROUND")
-    stripe:SetAllPoints()
-    stripe:SetColorTexture(1, 1, 1, 0.03)
-  end
+  PlaceSlot(r, parent, i)
   r.icon = r:CreateTexture(nil, "ARTWORK")
   r.icon:SetSize(ROW_H - 4, ROW_H - 4)
-  r.icon:SetPoint("LEFT", r, "LEFT", 2, 0)
+  r.icon:SetPoint("LEFT", r, "LEFT", 3, 0)
   r.name = UI.Text(r, "small")
-  r.name:SetPoint("LEFT", r, "LEFT", ROW_H + 2, 0)
-  r.name:SetWidth(190)
+  r.name:SetPoint("LEFT", r, "LEFT", 28, 0)
   r.name:SetWordWrap(false)
-  r.count = UI.Text(r, "small")
-  r.count:SetPoint("LEFT", r, "LEFT", 220, 0)
-  r.count:SetWidth(30)
-  r.count:SetJustifyH("RIGHT")
+  r.count = UI.Text(r, "small", GREY)
+  r.count:SetPoint("LEFT", r.name, "RIGHT", 4, 0)
+
+  r.main = UI.Button(r, "Sell", 62, function()
+    local e = r.data
+    if not e then return end
+    if r.act == "sell" then
+      local ok, why = SellStack(e)
+      if ok then SetStatus("Sold " .. Named(e) .. ".", GOOD) else SetStatus(why, GOLD) end
+    elseif r.act == "unmark" then
+      SetMarkFor(e, nil, "room")
+    elseif r.act == "delete" then
+      AskDelete(e, "room", roomDialog)
+    end
+  end)
+  r.main:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+  r.tag = UI.Text(r, "small", GREY)
+  r.tag:SetPoint("RIGHT", r.main, "LEFT", -6, 0)
+  r.tag:SetWidth(60)
+  r.tag:SetWordWrap(false)
   r.value = UI.Text(r, "small")
-  r.value:SetPoint("LEFT", r, "LEFT", 254, 0)
+  r.value:SetPoint("RIGHT", r.tag, "LEFT", -6, 0)
   r.value:SetWidth(96)
   r.value:SetJustifyH("RIGHT")
-  r.why = UI.Text(r, "small", GREY)
-  r.why:SetPoint("LEFT", r, "LEFT", 358, 0)
-  r.why:SetWidth(90)
-  r.why:SetWordWrap(false)
+  r.value:SetWordWrap(false)
 
-  r.sell = UI.Button(r, "Sell", 46, function()
-    local e = r.data
-    if not e then return end
-    local ok, why = SellStack(e)
-    if ok then SetStatus("Sold " .. Named(e) .. ".", GOOD) else SetStatus(why, GOLD) end
+  r:RegisterForClicks("RightButtonUp")
+  r:SetScript("OnClick", function(self)
+    ns.Safe("room:rightclick", function()
+      if not self.data then return end
+      GameTooltip:Hide()
+      rowMenu:Open(self.data)
+    end)
   end)
-  r.sell:SetPoint("LEFT", r, "LEFT", 452, 0)
-  r.delete = UI.Button(r, "Delete", 56, function()
-    if r.data then AskDelete(r.data, "room", roomDialog) end
-  end)
-  r.delete:SetPoint("LEFT", r.sell, "RIGHT", 2, 0)
-  r.keep = UI.Button(r, "Keep", 46, function()
-    if r.data then SetMarkFor(r.data, "keep", "room") end
-  end)
-  r.keep:SetPoint("LEFT", r.delete, "RIGHT", 6, 0)
-  r.toss = UI.Button(r, "Toss", 54, function()
-    local e = r.data
-    if not e then return end
-    local marked = e.verdict and e.verdict.mark == "toss"
-    SetMarkFor(e, (not marked) and "toss" or nil, "room")
-  end)
-  r.toss:SetPoint("LEFT", r.keep, "RIGHT", 2, 0)
-
-  local hl = r:CreateTexture(nil, "HIGHLIGHT")
-  hl:SetAllPoints()
-  hl:SetColorTexture(1, 1, 1, 0.08)
   r:SetScript("OnEnter", function(self)
     local e = self.data
     if not e then return end
@@ -678,8 +895,34 @@ local function MakeRow(parent, i)
   r:SetScript("OnLeave", function(self)
     if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
   end)
-  r:Hide()
   return r
+end
+
+local function MakeBar(area)
+  local b = CreateFrame("Slider", nil, area)
+  b:SetOrientation("VERTICAL")
+  b:SetPoint("TOPRIGHT", area, "TOPRIGHT", 0, 0)
+  b:SetPoint("BOTTOMRIGHT", area, "BOTTOMRIGHT", 0, 0)
+  b:SetWidth(BAR_W)
+  local track = b:CreateTexture(nil, "BACKGROUND")
+  track:SetAllPoints()
+  track:SetColorTexture(0, 0, 0, 0.35)
+  b:SetThumbTexture("Interface\\Buttons\\UI-ScrollBar-Knob")
+  local thumb = b:GetThumbTexture()
+  if thumb then thumb:SetSize(BAR_W + 6, 22) end
+  b:SetMinMaxValues(0, 0)
+  b:SetValueStep(1)
+  if b.SetObeyStepOnDrag then b:SetObeyStepOnDrag(true) end
+  b:SetValue(0)
+  b:SetScript("OnValueChanged", function(_, value)
+    if settingBar then return end
+    local v = floor(value + 0.5)
+    if v ~= offset then
+      offset = v
+      ShowRows()
+    end
+  end)
+  return b
 end
 
 local function BuildRoom()
@@ -706,54 +949,71 @@ local function BuildRoom()
   close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -2, -2)
   close:SetScript("OnClick", function() win:Hide() end)
 
-  local head = { { "Item", 26 }, { "Count", 220 }, { "Stack value", 290 }, { "Why", 358 } }
-  for _, h in ipairs(head) do
-    local fs = UI.Text(win, "small", GOLD)
-    fs:SetPoint("TOPLEFT", win, "TOPLEFT", 12 + h[2], -42)
-    fs:SetText(h[1])
-  end
+  sortChoice = UI.Choice(win, SORTS, function(v)
+    RoomState().sort = v
+    offset = 0
+    BuildLines()
+    ShowRows()
+  end)
+  sortChoice.frame:SetWidth(160)
+  sortChoice.frame:SetPoint("TOPRIGHT", win, "TOPRIGHT", -14, -36)
+  local sortLabel = UI.Text(win, "small", GREY)
+  sortLabel:SetPoint("RIGHT", sortChoice.frame, "LEFT", -6, 0)
+  sortLabel:SetText("Sort")
+
+  freeText = UI.Text(win, "small")
+  freeText:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -41)
+  freeText:SetPoint("RIGHT", sortLabel, "LEFT", -8, 0)
+  freeText:SetWordWrap(false)
 
   local area = CreateFrame("Frame", nil, win)
-  area:SetPoint("TOPLEFT", win, "TOPLEFT", 12, -58)
-  area:SetPoint("TOPRIGHT", win, "TOPRIGHT", -12, -58)
+  area:SetPoint("TOPLEFT", win, "TOPLEFT", 12, -64)
+  area:SetPoint("TOPRIGHT", win, "TOPRIGHT", -12, -64)
   area:SetHeight(ROWS * ROW_H)
   area:EnableMouseWheel(true)
   area:SetScript("OnMouseWheel", function(_, delta)
     offset = offset - delta * 3
     ShowRows()
   end)
-  rowFrames = {}
-  for i = 1, ROWS do rowFrames[i] = MakeRow(area, i) end
+  bar = MakeBar(area)
+  local made = {}
+  for i = 1, ROWS do made[i] = { row = MakeRow(area, i), head = MakeHeading(area, i) } end
+  slots = made
 
   emptyText = UI.Text(area, "normal", GREY)
   emptyText:SetPoint("TOP", area, "TOP", 0, -20)
+  emptyText:SetWidth(WIDTH - 80)
+  emptyText:SetJustifyH("CENTER")
   emptyText:Hide()
 
-  countText = UI.Text(win, "small", GREY)
-  countText:SetPoint("TOPLEFT", area, "BOTTOMLEFT", 2, -4)
-
   statusText = UI.Text(win, "small", GREY)
-  statusText:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 14, 34)
+  statusText:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 14, 42)
   statusText:SetWidth(WIDTH - 28)
   statusText:SetWordWrap(true)
 
+  local hint = UI.Text(win, "small", GREY)
+  hint:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 14, 25)
+  hint:SetText("Right-click an item to keep, toss or delete it.")
   local credit = UI.Text(win, "small", GREY)
-  credit:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 14, 10)
-  credit:SetWidth(WIDTH - 28)
-  credit:SetText("Least useful first: marked Toss, junk, no use found, then the rest; each by lowest stack "
-    .. "value (Blizzard API auction asks or vendor price, assumed). One click, one stack.")
+  credit:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 14, 11)
+  credit:SetText("Values are assumed, from Blizzard auction prices or what a merchant pays.")
 
+  rowMenu = BuildRowMenu()
   roomDialog = UI.Dialog(win, "Delete")
   dialogs[#dialogs + 1] = roomDialog
 
   win:SetScript("OnShow", function()
     ns.Safe("room:show", function()
       SetStatus("")
+      folded = { [USED_GROUP] = true, [KEPT_GROUP] = true }
+      offset = 0
+      sortChoice:SetValue(SortKey())
       RefreshRoom()
     end)
   end)
   win:SetScript("OnHide", function()
     autoOpened = false
+    rowMenu:Hide()
     if pending and pending.where == "room" then pending = nil end
   end)
 end

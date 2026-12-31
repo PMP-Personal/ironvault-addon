@@ -309,7 +309,7 @@ local function Build(p)
   ns.OnSettingChanged("make_room", function(v)
     room:SetEnabled((v and ns.Rooms ~= nil and ns.Rooms.OpenMakeRoom ~= nil) and true or false)
   end)
-  left:Note("Mark an item Keep or Toss in the Make room window. Selling and deleting happen only on your "
+  left:Note("Right-click an item in the Make room window to mark it Keep or Toss. Selling and deleting happen only on your "
     .. "click, one stack per click; deleting asks you to confirm.")
   left.y = left.y - 10
   left:Header("Item details")

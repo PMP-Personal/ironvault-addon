@@ -14,6 +14,11 @@ local _, ns = ...
 ns.loaded["Changes.lua"] = true
 
 ns.CHANGES = {
+  {version = "2.13.0", date = "2026-12-31", lines = {
+    "Make room: a new, simpler window. One list, grouped by why each item can go, with one button per row: Sell at a merchant, Delete elsewhere. Deleting still asks you to confirm.",
+    "Make room: a sort menu at the top (most useful, lowest value, highest value or name). Click a group's heading to fold it.",
+    "Make room: right-click an item to mark it Keep or Toss. Items you keep are under Kept at the bottom, where Unmark removes the mark.",
+  }},
   {version = "2.12.0", date = "2026-12-30", lines = {
     "Settings: a new Read item details button reads the game's tooltips for loot that Blizzard's website has no details of. Log out or /reload afterwards and Ironvault's page can show its stats. Nothing runs until you click it.",
     "Ironvault's page: every boss now has tips for tank, melee, ranged and healer. Pick your role above the boss list.",
@@ -59,9 +64,5 @@ ns.CHANGES = {
     "When you learn a higher rank of a spell, it replaces your previous highest rank on your action bars, out of combat. Lower ranks you keep on purpose and macros stay.",
     "Both have a switch in the settings under Mail and spells. The settings page now scrolls.",
     "This update adds files: restart WoW (a /reload isn't enough).",
-  }},
-  {version = "2.5.2", date = "2026-12-20", lines = {
-    "Ironvault now notes your XP when you log in, /reload or log out, as well as when you enter or leave a dungeon.",
-    "Ironvault on your PC: the Wealth over time graph has a Level view, with each character's level over time (including how far through a level they were), levels gained, levels per hour played, and quest XP per day.",
   }},
 }
